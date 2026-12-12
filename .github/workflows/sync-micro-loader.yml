@@ -1,4 +1,4 @@
-name: Sync microsite loader (BES fallback)
+name: Sync fallback scripts (BES)
 
 on:
   push:
@@ -17,40 +17,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download loader.js from the platform CDN
+      - name: Download scripts from the platform CDNs
         run: |
           mkdir -p js
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-          ok=0
-          for i in 1 2 3 4 5 6; do
-            code=$(curl -sSL -A "$UA" \
-              -H "Referer: https://my.bestexpatscover.com/" \
-              -H "Accept: */*" \
-              -o js/micro-loader.tmp -w "%{http_code}" \
-              "https://d39ion77s0ucuz.cloudfront.net/in-microsite/loader.js?sync=$(date +%s)" || echo 000)
-            echo "Attempt $i: HTTP $code"
-            if [ "$code" = "200" ] && grep -q "_micro" js/micro-loader.tmp && [ "$(wc -c < js/micro-loader.tmp)" -gt 50000 ]; then
-              ok=1; break
+
+          # name | source URL | text that must be in a valid copy | minimum size (bytes)
+          FILES="
+          micro-loader.js|https://d39ion77s0ucuz.cloudfront.net/in-microsite/loader.js|var _micro|50000
+          li-tracking-param.js|https://d2ry9vue95px0b.cloudfront.net/epro/campaign/ICUK/li-tracking-param.js|mergeParamsIntoUrl|1000
+          "
+
+          failed=0
+          echo "$FILES" | while IFS='|' read -r name url marker minsize; do
+            name=$(echo "$name" | xargs); [ -z "$name" ] && continue
+            ok=0
+            for i in 1 2 3; do
+              code=$(curl -sSL -A "$UA" -H "Referer: https://bestexpatsavings.com/" \
+                -o "js/$name.tmp" -w "%{http_code}" "$url?sync=$(date +%s)" || echo 000)
+              echo "$name attempt $i: HTTP $code"
+              if [ "$code" = "200" ] && grep -q "$marker" "js/$name.tmp" && [ "$(wc -c < "js/$name.tmp")" -gt "$minsize" ]; then
+                ok=1; break
+              fi
+              sleep $((i * 10))
+            done
+            if [ "$ok" = "1" ]; then
+              mv "js/$name.tmp" "js/$name"
+            else
+              rm -f "js/$name.tmp"
+              echo "::warning::Could not refresh $name - keeping the previous copy"
             fi
-            sleep $((i * 10))
           done
-          if [ "$ok" = "1" ]; then
-            mv js/micro-loader.tmp js/micro-loader.js
-          else
-            rm -f js/micro-loader.tmp
-            echo "::error::Could not download a valid loader.js - keeping the previous copy"
-            exit 1
-          fi
 
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add js/micro-loader.js
+          git add js/
           if git diff --cached --quiet; then
             echo "No change"
           else
-            git commit -m "Update js/micro-loader.js"
+            git commit -m "Update fallback scripts from CDN"
             git push
             curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/js/micro-loader.js" || true
+            curl -fsS "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@main/js/li-tracking-param.js" || true
           fi

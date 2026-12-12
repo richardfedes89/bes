@@ -8,3 +8,9 @@
 Loaded from GTM (GTM-TBPKQXS) on bestexpatsavings.com only when the CloudFront copy fails:
 
 https://cdn.jsdelivr.net/gh/richardfedes89/bes@main/js/micro-loader.js
+
+`js/li-tracking-param.js` is an automatic copy of
+`https://d2ry9vue95px0b.cloudfront.net/epro/campaign/ICUK/li-tracking-param.js`
+(keeps utm/gclid/_ms parameters on internal links), refreshed by the same workflow:
+
+https://cdn.jsdelivr.net/gh/richardfedes89/bes@main/js/li-tracking-param.js
